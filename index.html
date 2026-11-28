@@ -1,1 +1,363 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>DEV'S PARKOUR</title>
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#62caff;font-family:Arial;touch-action:none}
+#game{position:fixed;inset:0}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+#intro{position:fixed;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;color:white;background:linear-gradient(135deg,#23aaff,#8ee8ff)}
+.logo{font-size:clamp(38px,9vw,70px);font-weight:1000;text-shadow:4px 5px 0 #1d4e9b}
+.sub{font-weight:bold;letter-spacing:3px;margin:12px 0 30px}
+#play{background:#ff3030;color:white;border:4px solid white;border-radius:16px;padding:15px 55px;font-size:25px;font-weight:1000}
+#intro small{margin-top:22px;line-height:1.6;font-weight:bold}
+#hud{position:fixed;z-index:3;top:12px;left:12px;color:white;font-weight:900;text-shadow:0 2px 4px #123;pointer-events:none}
+#level{background:#101b40bb;padding:9px 14px;border:2px solid white;border-radius:12px}
+#progress{height:8px;width:180px;background:#13254c99;border-radius:10px;margin-top:8px;overflow:hidden}
+#bar{height:100%;width:0;background:#ffe600}
+#message{position:fixed;z-index:4;top:22%;left:50%;transform:translateX(-50%);font-size:clamp(22px,6vw,38px);font-weight:1000;color:white;text-shadow:3px 4px #143c82;text-align:center;pointer-events:none}
+#hint{position:fixed;z-index:3;right:12px;top:15px;color:white;font-size:12px;font-weight:bold;text-shadow:0 2px 4px #123;pointer-events:none}
+#controls{position:fixed;z-index:4;inset:auto 0 18px;display:none;align-items:end;justify-content:space-between;padding:0 18px;pointer-events:none}
+#joy{width:120px;height:120px;border-radius:50%;background:#172b5080;border:3px solid #ffffffaa;position:relative;pointer-events:auto;touch-action:none}
+#knob{position:absolute;width:52px;height:52px;left:31px;top:31px;border-radius:50%;background:#ffffffcc;border:3px solid #4262a8}
+.actions{display:flex;gap:10px;align-items:end;pointer-events:auto}
+.ctrl{border:3px solid white;border-radius:50%;font-weight:1000;color:white;background:#365edbcc;width:72px;height:72px;font-size:13px;touch-action:none}
+#jump{width:86px;height:86px;background:#ff3b3b}
+#sprint{background:#ff9c1b}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="intro">
+ <div class="logo">DEV'S PARKOUR</div>
+ <div class="sub">100 LEVELS • RAINBOW OBBY</div>
+ <button id="play">PLAY</button>
+ <small>JOYSTICK: MOVE<br>SWIPE LEFT-RIGHT: ROTATE CAMERA<br>HOLD SPRINT • PRESS JUMP</small>
+</div>
+<div id="hud">
+ <div id="level">LEVEL 1 / 100</div>
+ <div id="progress"><div id="bar"></div></div>
+</div>
+<div id="hint">SWIPE ← → TO ROTATE</div>
+<div id="message"></div>
+<div id="controls">
+ <div id="joy"><div id="knob"></div></div>
+ <div class="actions">
+  <button class="ctrl" id="sprint">SPRINT</button>
+  <button class="ctrl" id="jump">JUMP</button>
+ </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(()=>{
+const root=document.getElementById('game');
+const intro=document.getElementById('intro');
+const controls=document.getElementById('controls');
+if(!window.THREE){document.getElementById('message').textContent='Internet required';return;}
+
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x62caff);
+scene.fog=new THREE.Fog(0x62caff,65,160);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,250);
+const renderer=new THREE.WebGLRenderer({antialias:false,powerPreference:'high-performance'});
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+root.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xffffff,0x7e9bc4,2));
+const sun=new THREE.DirectionalLight(0xffffff,1.2);
+sun.position.set(-15,30,-10);
+scene.add(sun);
+
+const makeMat=c=>new THREE.MeshStandardMaterial({color:c,roughness:.85});
+const colors=[0xff3030,0xffa500,0xffe600,0x27d94b,0x18baff,0x465bff,0xd52cff];
+const mats=colors.map(makeMat);
+const white=makeMat(0xf4f1e9),skin=makeMat(0xf1bd91);
+const black=makeMat(0x171923),shoe=makeMat(0xf4f4f4);
+const hair=makeMat(0x75401e),hairDark=makeMat(0x4b2818);
+const boxGeo=new THREE.BoxGeometry(1,1,1);
+
+function cube(parent,material,x,y,z,sx,sy,sz){
+ const m=new THREE.Mesh(boxGeo,material);
+ m.position.set(x,y,z);m.scale.set(sx,sy,sz);parent.add(m);return m;
+}
+
+function makeCharacter(){
+ const g=new THREE.Group();scene.add(g);
+ cube(g,skin,0,1.65,0,.72,.78,.42);
+ cube(g,white,0,1.02,0,.88,.9,.48);
+ const armL=cube(g,skin,-.58,1.05,0,.25,.78,.28);
+ const armR=cube(g,skin,.58,1.05,0,.25,.78,.28);
+ const legL=cube(g,black,-.23,.42,0,.38,.85,.43);
+ const legR=cube(g,black,.23,.42,0,.38,.85,.43);
+ cube(g,shoe,-.24,.12,.1,.42,.22,.62);
+ cube(g,shoe,.24,.12,.1,.42,.22,.62);
+ cube(g,hair,0,2.13,-.015,.82,.25,.52);
+ for(let i=0;i<7;i++){
+  const lock=cube(g,i%3===0?hairDark:hair,-.34+i*.11,2,.2,.13,.5,.16);
+  lock.rotation.z=(i-3)*-.10;
+ }
+ for(let i=0;i<4;i++){
+  const lock=cube(g,hair,-.34+i*.18,2.18,-.2,.16,.38,.18);
+  lock.rotation.x=-.3;
+ }
+ cube(g,black,-.17,1.68,.218,.07,.15,.035);
+ cube(g,black,.17,1.68,.218,.07,.15,.035);
+ cube(g,makeMat(0x382018),0,1.43,.22,.25,.07,.035);
+ g.userData.parts={armL,armR,legL,legR};
+ return g;
+}
+
+const player=makeCharacter();
+const world=new THREE.Group();scene.add(world);
+let platforms=[],hazards=[];
+let level=1,started=false,vy=0,onGround=false;
+let sprinting=false,joyX=0,joyY=0,keys={};
+let goalZ=0,checkpoint=0;
+let cameraYaw=0;
+let cameraPitch=.22;
+const cameraDistance=10;
+let soundCtx=null;
+
+function beep(freq=440,dur=.12,type='sine',vol=.035){
+ if(!soundCtx)return;
+ const o=soundCtx.createOscillator(),g=soundCtx.createGain();
+ o.type=type;o.frequency.value=freq;g.gain.value=vol;
+ o.connect(g);g.connect(soundCtx.destination);
+ o.start();g.gain.exponentialRampToValueAtTime(.001,soundCtx.currentTime+dur);
+ o.stop(soundCtx.currentTime+dur);
+}
+
+function say(t){
+ const el=document.getElementById('message');el.textContent=t;
+ clearTimeout(say.timer);say.timer=setTimeout(()=>el.textContent='',1100);
+}
+
+// CAMERA: horizontal swipe ONLY. Vertical finger movement is ignored.
+const canvas=renderer.domElement;
+canvas.style.touchAction='none';
+let cameraDragging=false,lastX=0,activePointer=null;
+
+canvas.addEventListener('pointerdown',e=>{
+ if(!started)return;
+ cameraDragging=true;activePointer=e.pointerId;lastX=e.clientX;
+ canvas.setPointerCapture(e.pointerId);
+});
+
+canvas.addEventListener('pointermove',e=>{
+ if(!cameraDragging||e.pointerId!==activePointer)return;
+ const dx=e.clientX-lastX;
+ cameraYaw-=dx*.006;
+ lastX=e.clientX;
+});
+
+function stopCamera(e){
+ if(e.pointerId===activePointer){cameraDragging=false;activePointer=null;}
+}
+canvas.addEventListener('pointerup',stopCamera);
+canvas.addEventListener('pointercancel',stopCamera);
+canvas.addEventListener('lostpointercapture',stopCamera);
+
+function clearWorld(){
+ while(world.children.length)world.remove(world.children[0]);
+ platforms=[];hazards=[];
+}
+
+function makeLevel(n){
+ clearWorld();checkpoint=0;
+ let x=0,z=0;
+ const start=cube(world,mats[3],0,-.35,0,5,.7,5);
+ platforms.push({x:0,z:0,top:0,w:5,d:5});
+
+ for(let i=1;i<=10;i++){
+  x+=Math.sin(i*1.7+n*.23)*(1.2+Math.min(1.1,n*.012));
+  x=Math.max(-4.5,Math.min(4.5,x));
+  z+=5.3+Math.min(1.4,n*.012)+.8;
+
+  const w=Math.max(1.45,3.5-n*.012-(i%3)*.12);
+  const h=i%3===0?Math.min(1.1,n*.009):0;
+  cube(world,mats[(i+n)%mats.length],x,h-.35,z,w,.7,3.4);
+  platforms.push({x,z,top:h,w,d:3.4});
+
+  if(n>=3&&i%2===0){
+   const hz=cube(world,mats[0],x,h+.65,z,w*.72,.35,.35);
+   hazards.push({mesh:hz,baseX:x,phase:i*.8});
+  }
+  if(i===5){
+   cube(world,makeMat(0x24ff89),x,h+.12,z,.9,.16,.9);
+   checkpoint=z;
+  }
+ }
+ goalZ=z+8;
+ const end=cube(world,mats[0],x,-.35,goalZ,5,.7,5);
+ platforms.push({x,z:goalZ,top:0,w:5,d:5});
+ cube(world,white,x-1.7,1.6,goalZ,.25,3.5,.25);
+ cube(world,white,x+1.7,1.6,goalZ,.25,3.5,.25);
+ cube(world,mats[2],x,3.25,goalZ,3.6,.25,.25);
+
+ for(let i=0;i<8;i++){
+  const cloud=new THREE.Group();
+  for(let j=0;j<4;j++)cube(cloud,white,j*.9,0,0,1.4,.65,1.1);
+  cloud.position.set((Math.random()-.5)*32,8+Math.random()*8,Math.random()*goalZ);
+  world.add(cloud);
+ }
+
+ player.position.set(0,0,0);vy=0;
+ cameraYaw=0;cameraPitch=.22;
+ document.getElementById('level').textContent=`LEVEL ${n} / 100`;
+ document.getElementById('bar').style.width='0%';
+}
+
+function respawn(){
+ player.position.set(0,0,checkpoint||0);vy=0;
+ say('TRY AGAIN!');beep(150,.22,'sawtooth');
+}
+
+function nextLevel(){
+ if(level>=100){say('YOU BEAT ALL 100 LEVELS!');started=false;controls.style.display='none';return;}
+ level++;say('LEVEL '+level+'!');beep(880,.18);makeLevel(level);
+}
+
+document.getElementById('play').addEventListener('click',()=>{
+ if(started)return;
+ started=true;intro.style.display='none';controls.style.display='flex';
+ if(!soundCtx)soundCtx=new (window.AudioContext||window.webkitAudioContext)();
+ soundCtx.resume();makeLevel(1);beep(660,.15);
+});
+
+// Joystick
+const joy=document.getElementById('joy'),knob=document.getElementById('knob');
+let joyId=null;
+joy.addEventListener('pointerdown',e=>{
+ e.preventDefault();joyId=e.pointerId;joy.setPointerCapture(e.pointerId);updateJoy(e);
+});
+joy.addEventListener('pointermove',e=>{if(e.pointerId===joyId)updateJoy(e);});
+function updateJoy(e){
+ const r=joy.getBoundingClientRect();
+ let dx=e.clientX-(r.left+r.width/2),dy=e.clientY-(r.top+r.height/2);
+ const len=Math.hypot(dx,dy),max=40;
+ if(len>max){dx=dx/len*max;dy=dy/len*max;}
+ joyX=dx/max;joyY=dy/max;
+ knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+function resetJoy(){joyId=null;joyX=joyY=0;knob.style.transform='translate(0,0)';}
+['pointerup','pointercancel','lostpointercapture'].forEach(ev=>joy.addEventListener(ev,resetJoy));
+
+// Jump and sprint
+document.getElementById('jump').addEventListener('pointerdown',e=>{
+ e.preventDefault();if(onGround){vy=9.5;onGround=false;beep(520,.1);}
+});
+const sprint=document.getElementById('sprint');
+sprint.addEventListener('pointerdown',e=>{e.preventDefault();sprinting=true;});
+['pointerup','pointercancel','pointerleave','lostpointercapture'].forEach(ev=>sprint.addEventListener(ev,()=>sprinting=false));
+
+addEventListener('keydown',e=>{
+ keys[e.code]=true;
+ if(e.code==='Space'&&onGround){vy=9.5;onGround=false;beep(520,.1);}
+ if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprinting=true;
+});
+addEventListener('keyup',e=>{
+ keys[e.code]=false;
+ if(e.code==='ShiftLeft'||e.code==='ShiftRight')sprinting=false;
+});
+
+const clock=new THREE.Clock();
+
+function animate(t){
+ requestAnimationFrame(animate);
+ const dt=Math.min(.035,clock.getDelta());
+ if(!started){renderer.render(scene,camera);return;}
+
+ const speed=sprinting?10:6;
+
+ // Correct joystick directions
+ let mx=joyX+(keys.KeyD?1:0)-(keys.KeyA?1:0);
+ let mz=joyY+(keys.KeyW?1:0)-(keys.KeyS?1:0);
+ const len=Math.hypot(mx,mz);
+ if(len>1){mx/=len;mz/=len;}
+
+ // Movement follows horizontal camera direction
+ const fx=Math.sin(cameraYaw),fz=Math.cos(cameraYaw);
+ const rx=Math.cos(cameraYaw),rz=-Math.sin(cameraYaw);
+ const moveX=rx*mx+fx*mz;
+ const moveZ=rz*mx+fz*mz;
+
+ player.position.x+=moveX*speed*dt;
+ player.position.z+=moveZ*speed*dt;
+ player.position.x=Math.max(-7,Math.min(7,player.position.x));
+
+ vy-=22*dt;
+ player.position.y+=vy*dt;
+ onGround=false;
+ let best=-999;
+
+ for(const p of platforms){
+  const dx=Math.abs(player.position.x-p.x),dz=Math.abs(player.position.z-p.z);
+  if(dx<p.w/2+.22&&dz<p.d/2+.22&&player.position.y<=p.top+.15&&player.position.y>=p.top-.55&&vy<=0){
+   best=Math.max(best,p.top);
+  }
+ }
+
+ if(best>-900){
+  if(player.position.y<best){
+   player.position.y=best;
+   if(vy < -3)beep(100,.045,'triangle',.012);
+   vy=0;
+  }
+  onGround=true;
+ }
+
+ const parts=player.userData.parts;
+ const run=Math.sin(t*.018*(sprinting?1.7:1))*(len>.08?1:0);
+ parts.legL.rotation.x=run*.65;
+ parts.legR.rotation.x=-run*.65;
+ parts.armL.rotation.x=-run*.55;
+ parts.armR.rotation.x=run*.55;
+ if(len>.08)player.rotation.y=Math.atan2(moveX,moveZ);
+
+ hazards.forEach(h=>{
+  h.mesh.position.x=h.baseX+Math.sin(t*.002+h.phase)*1.25;
+ });
+
+ if(player.position.y < -8)respawn();
+
+ if(player.position.z>goalZ-1&&Math.abs(player.position.x-platforms[platforms.length-1].x)<3)nextLevel();
+
+ const pct=Math.max(0,Math.min(100,player.position.z/goalZ*100));
+ document.getElementById('bar').style.width=pct+'%';
+
+ // Camera stays at a fixed vertical angle.
+ // Only cameraYaw changes when you swipe left or right.
+ const target=new THREE.Vector3(player.position.x,player.position.y+1.2,player.position.z);
+ const horizontal=Math.cos(cameraPitch)*cameraDistance;
+ const desired=new THREE.Vector3(
+  target.x+Math.sin(cameraYaw)*horizontal,
+  target.y+3+Math.sin(cameraPitch)*cameraDistance,
+  target.z-Math.cos(cameraYaw)*horizontal
+ );
+ camera.position.lerp(desired,.15);
+ camera.lookAt(target);
+
+ renderer.render(scene,camera);
+}
+
+makeLevel(1);
+camera.position.set(0,7,-10);
+camera.lookAt(0,1,4);
+requestAnimationFrame(animate);
+
+addEventListener('resize',()=>{
+ camera.aspect=innerWidth/innerHeight;
+ camera.updateProjectionMatrix();
+ renderer.setSize(innerWidth,innerHeight);
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+});
+})();
+</script>
+</body>
+</html>
